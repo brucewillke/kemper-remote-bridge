@@ -172,6 +172,9 @@ class Session:
         self.wah_mode = False
         self.latched = {}  # button id -> current on/off for LATCHED buttons
         self.fx_on = {}  # effect button id -> on/off as mirrored from presses
+        self.led_level = {}  # LED number -> level last sent by the bridge
+        self.led_rgb = {}  # LED number -> colour last sent by the bridge
+        self.down = set()  # buttons currently held
         sock.sendall(GREETING)
 
     def send(self, ftype, payload=b"", clear=False):
@@ -179,12 +182,16 @@ class Session:
             payload = self.tx_scr.xor(payload)
         self.sock.sendall(bytes([0xAA, len(payload) + 1, ftype]) + payload)
 
-    def led(self, number, level):
-        if self.state == "run":
+    # LED updates are sent only when the value changes. Re-sending every LED
+    # on each press (two dozen frames) made the Remote miss button releases.
+    def led(self, number, level, force=False):
+        if self.state == "run" and (force or self.led_level.get(number) != level):
+            self.led_level[number] = level
             self.send(0x20, bytes([0x00, number, level]))
 
-    def led_colour(self, number, rgb):
-        if self.state == "run":
+    def led_colour(self, number, rgb, force=False):
+        if self.state == "run" and (force or self.led_rgb.get(number) != rgb):
+            self.led_rgb[number] = rgb
             self.send(0x21, bytes([0x00, number]) + rgb)
 
     def show_fx_leds(self):
@@ -254,6 +261,10 @@ class Session:
             self.log("rx", type=f"{ftype:02x}", hex=payload.hex())
 
     def on_button(self, button, state):
+        if state and button in self.down:
+            # The Remote sometimes skips a release; a second press implies one.
+            self.on_button(button, 0)
+        (self.down.add if state else self.down.discard)(button)
         name, cc = BUTTONS.get(button, (None, None))
         self.log("button", id=button, name=name, state=state, cc=cc)
         print(f"button {button:#04x} {name or '?':10s} {'down' if state else 'up'}"
@@ -396,9 +407,9 @@ def main():
                 words = ctl.recvfrom(256)[0].decode("ascii", "replace").split()
                 try:
                     if session and words[0] == "led":
-                        session.led(int(words[1], 0), int(words[2], 0))
+                        session.led(int(words[1], 0), int(words[2], 0), force=True)
                     elif session and words[0] == "col":
-                        session.led_colour(int(words[1], 0), bytes.fromhex(words[2]))
+                        session.led_colour(int(words[1], 0), bytes.fromhex(words[2]), force=True)
                 except (IndexError, ValueError):
                     pass
             elif s is lsn:
