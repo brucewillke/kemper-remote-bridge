@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.log
+bridge.out
+captures/
+.DS_Store
