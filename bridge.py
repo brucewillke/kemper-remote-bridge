@@ -9,7 +9,9 @@ The Remote's screen and LEDs are brought up by replaying a start-up sequence
 recorded from a real rack (startup.json); the screen is static after that,
 and the LEDs are driven by the bridge from button presses.
 
-usage: bridge.py REMOTE_IP [--log FILE] [--midi-port NAME] [--seconds N]
+usage: bridge.py [REMOTE_IP] [--log FILE] [--midi-port NAME] [--seconds N]
+
+Without REMOTE_IP the bridge uses the first Remote it hears announcing itself.
 """
 import argparse
 import json
@@ -337,7 +339,8 @@ class Session:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("remote_ip")
+    ap.add_argument("remote_ip", nargs="?", default=None,
+                    help="the Remote's address; omit to use the first Remote that announces itself")
     ap.add_argument("--log", default=None)
     ap.add_argument("--midi-port", default=None)
     ap.add_argument("--seconds", type=float, default=0, help="stop after N seconds (0 = run forever)")
@@ -365,7 +368,8 @@ def main():
     lsn.listen(2)
     ctl = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     ctl.bind(("127.0.0.1", CONTROL_PORT))
-    print(f"waiting for the Remote at {args.remote_ip} (announces every 10 s)")
+    remote_ip = args.remote_ip
+    print(f"waiting for {'the Remote at ' + remote_ip if remote_ip else 'a Remote'} (announces every 10 s)")
 
     session = None
     while not args.seconds or time.time() - t0 < args.seconds:
@@ -376,8 +380,18 @@ def main():
                 d, a = udp.recvfrom(4096)
                 # Answer every announcement; the Remote drops the session
                 # after ~40 s without replies.
-                if a[0] == args.remote_ip and d.startswith(b"DSCV"):
-                    udp.sendto(identity, (args.remote_ip, PORT))
+                if remote_ip is None and d.startswith(b"DSCV") and b"TYPE2" in d:
+                    remote_ip = a[0]
+                    print(f"found a Remote at {remote_ip}")
+                if a[0] == remote_ip and d.startswith(b"DSCV"):
+                    try:
+                        udp.sendto(identity, (remote_ip, PORT))
+                    except OSError as e:
+                        # macOS answers "No route to host" when this program has not
+                        # been allowed under Privacy & Security > Local Network.
+                        print(f"cannot reach the Remote at {remote_ip}: {e} "
+                              "(on macOS, allow this program under Privacy & Security > "
+                              "Local Network; see README, 'Start at login')")
             elif s is ctl:
                 words = ctl.recvfrom(256)[0].decode("ascii", "replace").split()
                 try:
@@ -389,7 +403,7 @@ def main():
                     pass
             elif s is lsn:
                 c, a = lsn.accept()
-                if a[0] != args.remote_ip:
+                if a[0] != remote_ip:
                     c.close()
                     continue
                 if session:

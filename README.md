@@ -53,14 +53,36 @@ owner. It works for one setup (see *Tested with*) and may not work for yours.
 git clone <this repo> && cd kemper-remote-bridge
 python3 -m venv .venv
 ./.venv/bin/pip install -r requirements.txt
-./run.sh 192.168.1.50        # your Remote's IP address
+./run.sh
 ```
 
-Find the Remote's address in your router's DHCP list (its MAC starts with
-`d4:4f:80`). A DHCP reservation keeps it from changing.
+The bridge finds the Remote by listening for its announcement, which it sends
+every 10 seconds, so it can take that long to connect. The Remote's screen
+then shows the recorded start-up layout. If you have more than one Remote, or
+want to pin it, pass its address: `./run.sh <remote-ip>`.
 
-The Remote announces itself every 10 seconds, so it can take that long to
-connect. Its screen then shows the recorded start-up layout.
+macOS asks once whether your terminal may find devices on your local network;
+the bridge cannot reach the Remote until that is allowed.
+
+### Start at login (macOS)
+
+```sh
+./install-login-item.sh             # install and start
+./install-login-item.sh uninstall   # stop and remove
+```
+
+This builds a small windowless app, `~/Applications/Kemper Remote Bridge.app`,
+and a LaunchAgent that starts it at login. When macOS asks whether "Kemper
+Remote Bridge" may find devices on your local network, click Allow. Output goes
+to `~/Library/Logs/kemper-remote-bridge.log`.
+
+The app wrapper is there for a reason: started directly in the background, an
+unsigned Python is refused network access to the Remote ("No route to host")
+even when Python is switched on under Privacy & Security → Local Network.
+
+Stop the login item before using the Remote with a real Profiler, or before
+running Rig Manager, which uses the same network port:
+`launchctl bootout gui/$(id -u)/local.kemper-remote-bridge`.
 
 ### Profiler Native, standalone
 
