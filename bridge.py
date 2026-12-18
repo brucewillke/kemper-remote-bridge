@@ -66,11 +66,11 @@ def tagstream(header, fields):
 # in type-0x0b frames; CC numbers follow the Kemper hardware MIDI map, which
 # the Profiler Native manual says it shares.
 BUTTONS = {
-    0x00: ("RIG 1", None),
-    0x01: ("RIG 2", None),
-    0x02: ("RIG 3", None),
-    0x03: ("RIG 4", None),
-    0x04: ("RIG 5", None),
+    0x00: ("RIG 1", 50),
+    0x01: ("RIG 2", 51),
+    0x02: ("RIG 3", 52),
+    0x03: ("RIG 4", 53),
+    0x04: ("RIG 5", 54),
     0x05: ("TAP", 30),
     0x06: ("BANK UP", 48),
     0x07: ("BANK DOWN", 49),
@@ -84,18 +84,6 @@ BUTTONS = {
 # Buttons that latch: each press flips the state and sends 127 or 0, and the
 # release is ignored. Profiler Native shows the tuner only while CC 31 is on.
 LATCHED = {0x0D}
-# Buttons that switch one effect module each. Every press sends an explicit
-# on (127) or off (0), so the button's LED shows what was last sent and cannot
-# drift the way a toggle would. Profiler Native ignores the hardware's
-# rig-select messages, so the five rig buttons are used for this.
-# button -> (module name, module on/off CC)
-MODULE_BUTTONS = {
-    0x00: ("B", 18),
-    0x01: ("C", 19),
-    0x02: ("D", 20),
-    0x03: ("X", 22),
-    0x04: ("MOD", 24),
-}
 # Remote pedal input (first byte of a type-0x0c frame) -> CC number.
 PEDALS = {
     0x00: ("PEDAL 1", 7),  # volume
@@ -184,7 +172,6 @@ class Session:
         self.wah_mode = False
         self.latched = {}  # button id -> current on/off for LATCHED buttons
         self.fx_on = {}  # effect button id -> on/off as mirrored from presses
-        self.module_on = {}  # module button id -> on/off as last sent
         sock.sendall(GREETING)
 
     def send(self, ftype, payload=b"", clear=False):
@@ -209,11 +196,6 @@ class Session:
             self.led(white_a, 0xFF if on else 0x00)
             self.led(white_b, 0x00)  # B position unused
             self.led(rgb_b, 0x00)
-
-    def show_module_leds(self):
-        for button, number in LED_RIG.items():
-            self.led(number - 1, 0x00)  # the button's other LED
-            self.led(number, 0xFF if self.module_on.get(button, False) else 0x00)
 
     def feed(self, data):
         self.rx += data
@@ -280,15 +262,9 @@ class Session:
             self.led(LED_BY_BUTTON[button], 0xFF if state else 0x00)
         if button == 0x05:
             self.led(LED_TAP, 0xFF if state else 0x00)
-        if button in MODULE_BUTTONS:
-            if state:
-                module, module_cc = MODULE_BUTTONS[button]
-                on = not self.module_on.get(button, False)
-                self.module_on[button] = on
-                self.midi.cc(module_cc, 127 if on else 0)
-                self.show_module_leds()
-                print(f"module {module} {'on' if on else 'off'}")
-            return
+        if button in LED_RIG and state:
+            for b, number in LED_RIG.items():
+                self.led(number, 0xFF if b == button else 0x00)
         if button in LED_FX and button != WAH_BUTTON and state:
             # Native toggles these itself and reports nothing back, so this
             # mirrors presses only; a click in the app puts the LED out of step.
@@ -354,7 +330,6 @@ class Session:
                 self.log("init_done")
                 print("start-up replay sent")
                 self.show_fx_leds()
-                self.show_module_leds()
                 for number in (*LED_BY_BUTTON.values(), *LED_TUNER_METER):
                     self.led(number, 0x00)
         if now - self.last_keepalive >= 1.0:

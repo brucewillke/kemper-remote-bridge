@@ -19,7 +19,6 @@ owner. It works for one setup (see *Tested with*) and may not work for yours.
 | Effect buttons I–IIII | Send CC 75–78, like the hardware. Assign effects to them in Profiler Native. |
 | Expression pedal 1 | Volume (CC 7), or wah (CC 1) while the wah switch is on. |
 | Button I (configurable) | Wah switch: turns module A on/off explicitly and moves the pedal between volume and wah. |
-| Rig buttons 1–5 | Switch modules B, C, D, X and MOD on/off with explicit messages (CC 18–20, 22, 24); the button's LED shows the state. |
 | LOOPER | Flips the pedal between volume and wah by hand. |
 | TUNER | Shows/hides the tuner (CC 31, latched). |
 | TAP | Tap tempo (CC 30, standalone app only). |
@@ -28,10 +27,9 @@ owner. It works for one setup (see *Tested with*) and may not work for yours.
 
 ## What doesn't
 
-- **Changing rigs.** Profiler Native does not act on the hardware Profiler's
-  rig and bank messages (CC 50–54, CC 48/49) and has no documented MIDI message
-  for changing rigs, so the rig buttons switch effect modules instead. The bank
-  buttons still send CC 48/49 and do nothing in Native.
+- **Rig and bank buttons.** They send the hardware Profiler's CC 50–54 and
+  CC 48/49, which Profiler Native does not act on. Native has no documented
+  MIDI message for changing rigs.
 - **Feedback from the app.** Profiler Native has no MIDI output and no network
   interface, so the bridge cannot see what is loaded or switched on. LEDs
   mirror the Remote's own button presses; if you switch an effect in the app,
@@ -107,8 +105,6 @@ Tap tempo does nothing in the plugin; it follows the project tempo.
 Everything is at the top of `bridge.py`:
 
 - `BUTTONS` — Remote button → CC number.
-- `MODULE_BUTTONS` — buttons that switch one effect module each (the rig
-  buttons by default) and which module's on/off CC they send.
 - `PEDALS`, `SHARED_PEDAL`, `PEDAL_SWITCH_BUTTON` — pedal mapping and the
   volume/wah switch.
 - `WAH_BUTTON`, `WAH_MODULE_CC` — which button is the wah switch and which
